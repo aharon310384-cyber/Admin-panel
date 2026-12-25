@@ -61,6 +61,7 @@ tags: [скиллы, агенты, индекс]
 - [[Скиллы/security-review]] — глубокий security-audit
 - [[Скиллы/review]] — структурированный обзор PR
 - [[Скиллы/simplify]] — упрощение кода
+- `skills-catalog` — поиск и загрузка из каталога в 861 скилл, лежит в `.claude/skills/skills-catalog/`
 
 ### MCP-инструменты
 

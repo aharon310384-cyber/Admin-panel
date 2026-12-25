@@ -21,7 +21,10 @@ coverage/
 .nyc_output/
 
 # Local tools and editor state
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/skills-catalog/
 .codex/
 .codex-restart-note.txt
 .obsidian/
