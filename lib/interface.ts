@@ -23,6 +23,7 @@ import {
   BadgeDollarSign,
   type LucideIcon,
   FileSpreadsheet,
+  TriangleAlert,
 } from "lucide-react";
 
 export const PANEL_CODES = ["sections", "functions", "open", "favorites", "history"] as const;
@@ -138,6 +139,7 @@ export const SECTIONS: Section[] = [
     items: [
       { href: "/statuses", label: "Статусы", icon: Workflow },
       { href: "/services", label: "Услуги", icon: Sparkles },
+      { href: "/hazard-classes", label: "Виды опасности", icon: TriangleAlert },
     ],
   },
   {

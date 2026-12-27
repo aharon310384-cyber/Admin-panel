@@ -11,7 +11,8 @@ import { ensureBaseline, recordVersion } from "@/lib/versions";
 const schema = z.object({
   customerId: z.string().min(1, "Выберите клиента"),
   recipientId: z.string().optional(),
-  deliveryType: z.enum(["AIR", "SEA", "TRAIN", "TRUCK"]).optional(),
+  // «—» в форме — пустая строка: вид доставки не выбран (раньше такая карточка не сохранялась)
+  deliveryType: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["AIR", "SEA", "TRAIN", "TRUCK"]).optional()),
   productNameId: z.string().optional(),
   productNameText: z.string().trim().min(1, "Укажите наименование"),
   trackNumber: z.string().trim().optional(),
@@ -45,6 +46,10 @@ export async function updateOrder(id: string, formData: FormData): Promise<void>
   const unit = data.unitPriceUsd ?? 0;
   const declaredValueUsd = unit * data.quantity;
   const catalog = await resolveProductCatalog(data.productNameId);
+  // Вид опасности — только из справочника; пусто — «по умолчанию».
+  const hazard = raw.hazardClassId
+    ? await prisma.hazardClass.findFirst({ where: { id: raw.hazardClassId }, select: { id: true } })
+    : null;
 
   await ensureBaseline("order", id);
   await prisma.order.update({
@@ -63,13 +68,19 @@ export async function updateOrder(id: string, formData: FormData): Promise<void>
       quantity: data.quantity,
       unitPriceUsd: data.unitPriceUsd ?? null,
       declaredValueUsd: data.unitPriceUsd ? declaredValueUsd : null,
-      actualWeightKg: data.actualWeightKg ?? null,
+      // Вес ставит приёмка; в форме его нет — без поля вес не трогаем (раньше сохранение карточки его стирало).
+      ...("actualWeightKg" in raw ? { actualWeightKg: data.actualWeightKg ?? null } : {}),
       detailedCheckRequested: !!data.detailedCheckRequested,
       keepOriginalPackaging: !!data.keepOriginalPackaging,
       consolidationRequested: !!data.consolidationRequested,
       compactPackRequested: !!data.compactPackRequested,
       standardCheckRequested: !!data.standardCheckRequested,
       reinforcedPackRequested: !!data.reinforcedPackRequested,
+      courierBoxRequested: raw.courierBoxRequested === "on",
+      boxPackRequested: raw.boxPackRequested === "on",
+      brandBatchRequested: raw.brandBatchRequested === "on",
+      isBranded: raw.isBranded === "on",
+      hazardClassId: hazard?.id ?? null,
     },
   });
   await recordVersion("order", id, { authorId: session.user.id, comment: "Изменён" });

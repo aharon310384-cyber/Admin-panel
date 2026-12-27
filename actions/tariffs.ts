@@ -147,6 +147,11 @@ const serviceSchema = z.object({
   sortOrder: optionalInt("Порядок").transform((value) => value ?? 0),
   inPriceList: z.boolean(),
   active: z.boolean(),
+  // метка на стикере заказа (docs/product/задание-стикеры.md)
+  stickerZh: text(24),
+  stickerEn: text(24),
+  stickerRu: text(24),
+  stickerPlace: z.enum(["NONE", "FRAME", "BOTTOM", "SMALL", "BRAND"]),
 });
 
 export async function updateServiceTariff(code: string, _state: TariffFormState, formData: FormData): Promise<TariffFormState> {
@@ -164,6 +169,10 @@ export async function updateServiceTariff(code: string, _state: TariffFormState,
     sortOrder: value("sortOrder"),
     inPriceList: formData.get("inPriceList") === "on",
     active: formData.get("active") === "on",
+    stickerZh: value("stickerZh"),
+    stickerEn: value("stickerEn"),
+    stickerRu: value("stickerRu"),
+    stickerPlace: value("stickerPlace") || "NONE",
   });
   if (!parsed.success) return { error: parsed.error.flatten().fieldErrors };
   const { percentMin, percentMax, value: price, ...rest } = parsed.data;

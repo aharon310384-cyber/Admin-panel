@@ -29,6 +29,10 @@ export default async function ServicePage({ params }: { params: Promise<{ code: 
           sortOrder: String(service.sortOrder),
           inPriceList: service.inPriceList,
           active: service.active,
+          stickerZh: service.stickerZh ?? "",
+          stickerEn: service.stickerEn ?? "",
+          stickerRu: service.stickerRu ?? "",
+          stickerPlace: service.stickerPlace,
         }}
         action={updateServiceTariff.bind(null, service.code)}
         isAdmin={session?.user.role === "ADMIN"}

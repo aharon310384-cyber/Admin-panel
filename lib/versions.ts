@@ -50,6 +50,7 @@ const ORDER_INCLUDE = {
   receiving: { select: { number: true } },
   parcelTask: { select: { number: true } },
   parcel: { select: { number: true } },
+  hazardClass: { select: { name: true } },
 } satisfies Prisma.OrderInclude;
 
 const PARCEL_INCLUDE = {
@@ -92,6 +93,11 @@ function orderData(o: OrderDoc): VersionData {
       field("compactPack", "Компактная упаковка", yesNo(o.compactPackRequested)),
       field("standardCheck", "Стандартная проверка на соответствие", yesNo(o.standardCheckRequested)),
       field("reinforcedPack", "Усиленная упаковка", yesNo(o.reinforcedPackRequested)),
+      field("courierBox", "Оставить курьерскую коробку", yesNo(o.courierBoxRequested)),
+      field("boxPack", "Упаковка коробка", yesNo(o.boxPackRequested)),
+      field("brandBatch", "Партия Бренд", yesNo(o.brandBatchRequested)),
+      field("hazardClass", "Вид опасности", text(o.hazardClass?.name)),
+      field("isBranded", "Брендовый", yesNo(o.isBranded)),
       field("productUrl", "Ссылка на товар", text(o.productUrl)),
       field("imageUrl", "Изображение", text(o.imageUrl)),
       field("customerComment", "Комментарий клиента", text(o.customerComment)),

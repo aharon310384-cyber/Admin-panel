@@ -67,6 +67,21 @@ enum ServicePricingType {
   REQUEST   // по запросу: цена не называется (закупка под ключ); в расчёт посылки не входит
 }
 
+// Где метка услуги печатается на стикере заказа (docs/product/задание-стикеры.md)
+enum StickerPlace {
+  NONE   // не печатать
+  FRAME  // средний ряд, большая рамка («Упаковка коробка»)
+  BOTTOM // нижний ряд («Оставить курьерскую коробку», «Усиленная упаковка»…)
+  SMALL  // маленькая клетка — главная операция, одна по порядку важности из настроек печати
+  BRAND  // клетка «бренд» (вместе с галочкой «Брендовый» заказа)
+}
+
+enum StickerLanguage {
+  ZH // 中文
+  EN // English
+  RU // Русский
+}
+
 enum PaymentTiming {
   BEFORE   // оплата до отправки (РФ/EMS/КЗ/БР)
   FLEXIBLE // до/после (Узб/Укр/Молд)
@@ -155,6 +170,8 @@ model Company {
   serviceTariffs  ServiceTariff[]
   rateChanges     ExchangeRateChange[]
   ownerNotices    OwnerNotificationSettings[]
+  hazardClasses   HazardClass[]
+  stickerSettings StickerSettings[]
 }
 
 // ─────────────────────────── СОТРУДНИКИ ───────────────────────────
@@ -311,8 +328,44 @@ model ServiceTariff {
   inPriceList        Boolean            @default(true)  // показывать на странице тарифов
   active             Boolean            @default(true)
   sortOrder          Int                @default(0)
+  // метка на стикере заказа на трёх языках и где её печатать; правится в карточке услуги
+  stickerZh          String?
+  stickerEn          String?
+  stickerRu          String?
+  stickerPlace       StickerPlace       @default(NONE)
 
   parcelServices ParcelService[]
+}
+
+/// Вид опасности заказа (клетка «опасность» на стикере): «Обычный», «Battery contain», «Чувствительный».
+/// Справочник: «Справочники» → «Виды опасности». У заказа без вида — вид «по умолчанию».
+model HazardClass {
+  id        String   @id @default(cuid())
+  companyId String?  // чей справочник: компания склада; пусто — до выбора компании
+  company   Company? @relation(fields: [companyId], references: [id])
+  code      String   @unique // для программы и обновлений: NORMAL, BATTERY, SENSITIVE…
+  name      String
+  stickerZh String?
+  stickerEn String?
+  stickerRu String?
+  isDefault Boolean  @default(false) // вид заказа, у которого вид не выбран
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+}
+
+/// Настройки печати стикеров: язык меток и порядок важности меток маленькой клетки. Меняет администратор.
+model StickerSettings {
+  id         String          @id @default(cuid())
+  companyId  String?         // чья настройка: компания склада; пусто — до выбора компании
+  company    Company?        @relation(fields: [companyId], references: [id])
+  language   StickerLanguage @default(ZH)
+  smallOrder Json            @default("[]") // коды услуг по важности: ["DETAILED_CHECK","STANDARD_CHECK","CONSOLIDATION"]
+  updatedBy  String?
+  updatedAt  DateTime        @updatedAt
 }
 
 // Курсы — только здесь («Финансы → Курс»), без запасного числа в коде: пусто — курс не задан, и расчёты просят его задать.
@@ -461,6 +514,12 @@ model Order {
   compactPackRequested    Boolean @default(false) // «Компактная упаковка» 0.5 $/кг
   standardCheckRequested  Boolean @default(false) // «Стандартная проверка» 1 $/кг
   reinforcedPackRequested Boolean @default(false) // «Усиленная упаковка» — сумму задаёт админ на посылке
+  // услуги для склада (печатаются на стикере заказа); в квитанцию посылки пока не входят — цена по запросу
+  courierBoxRequested     Boolean @default(false) // «Оставить курьерскую коробку»
+  boxPackRequested        Boolean @default(false) // «Упаковка коробка»
+  brandBatchRequested     Boolean @default(false) // «Партия Бренд»
+  isBranded               Boolean @default(false) // «Брендовый» товар (клетка «B» на стикере)
+  hazardClassId           String? // вид опасности; пусто — вид «по умолчанию» справочника
   productUrl             String?
   imageUrl               String?
   // комментарий клиента к заказу (пожелания/примечания; ИИ тоже может заполнить); клиент видит его в кабинете
@@ -485,6 +544,7 @@ model Order {
   sorting         Sorting?             @relation(fields: [sortingId], references: [id])
   receiving       Receiving?           @relation(fields: [receivingId], references: [id])
   parcelTask      ParcelTask?          @relation(fields: [parcelTaskId], references: [id])
+  hazardClass     HazardClass?         @relation(fields: [hazardClassId], references: [id])
   statusHistory   OrderStatusHistory[]
   localDeliveries LocalDelivery[]
   assemblyItems   AssemblyItem[]

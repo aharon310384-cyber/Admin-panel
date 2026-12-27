@@ -7,6 +7,8 @@ import ChangePasswordForm from "./change-password-form";
 import Form from "@/components/form/form";
 import TrackingSettings from "@/components/settings/tracking-settings";
 import OwnerNotifications from "@/components/settings/owner-notifications";
+import StickerSettings from "@/components/settings/sticker-settings";
+import { getStickerSettings, labelOf } from "@/lib/stickers";
 import { isTelegramConfigured } from "@/lib/telegram";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/utils";
@@ -20,12 +22,19 @@ export default async function SettingsPage() {
   const { USER_ROLE_LABELS } = await import("@/types");
 
   const shipped = { parcel: { status: "SHIPPED" as const, deletedAt: null } };
-  const [tracking, tracked, problems, owner] = await Promise.all([
+  const [tracking, tracked, problems, owner, stickers, smallServices] = await Promise.all([
     prisma.trackingSettings.findFirst(),
     prisma.parcelTracking.count({ where: { ...shipped, registeredAt: { not: null } } }),
     prisma.parcelTracking.count({ where: { ...shipped, problem: true } }),
     prisma.ownerNotificationSettings.findFirst(),
+    getStickerSettings(),
+    prisma.serviceTariff.findMany({ where: { stickerPlace: "SMALL" }, orderBy: [{ sortOrder: "asc" }, { code: "asc" }] }),
   ]);
+  // Услуги маленькой клетки — в порядке важности из настроек, остальные — после, по порядку справочника.
+  const rank = (code: string) => (stickers.smallOrder.includes(code) ? stickers.smallOrder.indexOf(code) : 1000);
+  const smallOrdered = [...smallServices]
+    .sort((a, b) => rank(a.code) - rank(b.code))
+    .map((s) => ({ code: s.code, name: s.name, label: labelOf(s, stickers.language) }));
 
   return (
     <>
@@ -121,6 +130,11 @@ export default async function SettingsPage() {
                   lastError: owner?.lastError ?? null,
                 }}
               />
+            </div>
+
+            <div className="card">
+              <h2 className="card-title">Печать стикеров</h2>
+              <StickerSettings language={stickers.language} services={smallOrdered} isAdmin={session?.user.role === "ADMIN"} />
             </div>
           </div>
         </div>

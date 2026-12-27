@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/utils";
 import { orderStatusLabel } from "@/lib/statuses";
 import OrderForm from "@/components/orders/order-form";
+import OrderPrintCopy from "@/components/orders/order-print-copy";
 import { serviceHints } from "@/lib/tariffs";
 import { catalogItemOptions } from "@/lib/products";
 import { updateOrder, deleteOrder } from "@/actions/orders";
@@ -41,7 +42,7 @@ export async function OrderEditPage({ params }: OrderEditPageProps) {
   const createdAtLabel = formatDateTime(order.createdAt);
   const authorLabel = order.author?.name ?? "—";
 
-  const [customers, recipients, productNames, deliveryMethods, hints] = await Promise.all([
+  const [customers, recipients, productNames, deliveryMethods, hints, hazardClasses] = await Promise.all([
     prisma.customer.findMany({
       where: { deletedAt: null },
       select: { id: true, code: true, name: true },
@@ -59,6 +60,11 @@ export async function OrderEditPage({ params }: OrderEditPageProps) {
       orderBy: { sortOrder: "asc" },
     }),
     serviceHints(),
+    prisma.hazardClass.findMany({
+      where: { active: true },
+      select: { id: true, name: true, isDefault: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
   ]);
 
   const update = updateOrder.bind(null, id);
@@ -79,6 +85,7 @@ export async function OrderEditPage({ params }: OrderEditPageProps) {
             <span data-command="remove" data-label="Удалить">
               <DeleteOrderButton productId={id} deleteAction={deleteOrder} />
             </span>
+            <OrderPrintCopy orderId={order.id} />
           </>
         }
         header={
@@ -118,6 +125,7 @@ export async function OrderEditPage({ params }: OrderEditPageProps) {
             productNames={productNames}
             deliveryMethods={deliveryMethods}
             serviceHints={hints}
+            hazardClasses={hazardClasses}
             action={update}
             submitLabel="Сохранить изменения"
             initial={{
@@ -137,6 +145,11 @@ export async function OrderEditPage({ params }: OrderEditPageProps) {
               compactPackRequested: order.compactPackRequested,
               standardCheckRequested: order.standardCheckRequested,
               reinforcedPackRequested: order.reinforcedPackRequested,
+              courierBoxRequested: order.courierBoxRequested,
+              boxPackRequested: order.boxPackRequested,
+              brandBatchRequested: order.brandBatchRequested,
+              hazardClassId: order.hazardClassId,
+              isBranded: order.isBranded,
             }}
           />
         </div>
