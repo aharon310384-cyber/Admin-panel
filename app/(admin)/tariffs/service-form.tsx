@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect } from "react";
-import type { ServicePricingType } from "@prisma/client";
+import type { ServicePricingType, StickerPlace } from "@prisma/client";
 import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import type { TariffFormState } from "@/actions/tariffs";
@@ -21,7 +21,20 @@ export type ServiceFormValues = {
   sortOrder: string;
   inPriceList: boolean;
   active: boolean;
+  stickerZh: string;
+  stickerEn: string;
+  stickerRu: string;
+  stickerPlace: StickerPlace;
 };
+
+// Где метка услуги печатается на стикере заказа
+const STICKER_PLACES: { value: StickerPlace; label: string }[] = [
+  { value: "NONE", label: "Не печатать" },
+  { value: "FRAME", label: "Средний ряд, большая рамка" },
+  { value: "BOTTOM", label: "Нижний ряд" },
+  { value: "SMALL", label: "Маленькая клетка (главная операция)" },
+  { value: "BRAND", label: "Клетка «бренд»" },
+];
 
 type Props = {
   values: ServiceFormValues;
@@ -46,7 +59,7 @@ export default function ServiceForm({ values, action, isAdmin }: Props) {
         id={`service-${name}`}
         name={name}
         defaultValue={values[name] as string}
-        inputMode={name === "name" ? undefined : "decimal"}
+        inputMode={name === "name" || name.startsWith("sticker") ? undefined : "decimal"}
         disabled={readOnly}
         autoComplete="off"
         className={`field-input ${errors[name] ? "field-input--error" : ""}`}
@@ -117,6 +130,27 @@ export default function ServiceForm({ values, action, isAdmin }: Props) {
           <input type="checkbox" name="active" defaultChecked={values.active} disabled={readOnly} />
           <span>Действует — без отметки услуга не начисляется в посылках</span>
         </label>
+      </section>
+
+      <section className="card">
+        <h2 className="section-title">Стикер заказа</h2>
+        <div className="field-grid field-grid--4">
+          {input("stickerZh", "Метка 中文")}
+          {input("stickerEn", "Метка English")}
+          {input("stickerRu", "Метка Русский")}
+          <div className="field">
+            <label className="field-label" htmlFor="service-stickerPlace">Где печатать</label>
+            <select id="service-stickerPlace" name="stickerPlace" defaultValue={values.stickerPlace} disabled={readOnly} className="field-input">
+              {STICKER_PLACES.map((p) => (
+                <option key={p.value} value={p.value}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <p className="field-hint">
+          Печатается, если услуга отмечена у заказа. Язык — «Настройки» → «Печать стикеров»; нет текста на нём — берётся 中文, затем English, Русский.
+          Маленькая клетка — одна метка по порядку важности из тех же настроек.
+        </p>
       </section>
 
       {isAdmin ? (

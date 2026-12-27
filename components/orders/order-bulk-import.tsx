@@ -14,16 +14,52 @@ type CountryOpt = { code: string; nameRu: string };
 
 type DeliveryValue = "" | "AIR" | "SEA" | "TRAIN" | "TRUCK";
 
-type Row = {
+export type Row = {
   productNameText: string;
   quantity: number;
   unitPriceUsd: number | null;
   unitPriceCny: number | null;
   trackNumber: string | null;
   customerComment: string | null;
+  internalComment: string | null;
+  productUrl: string | null; // не видны в окне, переносятся при «Скопировать»
+  imageUrl: string | null;
   detailedCheckRequested: boolean;
   keepOriginalPackaging: boolean;
+  consolidationRequested: boolean;
+  compactPackRequested: boolean;
+  standardCheckRequested: boolean;
+  reinforcedPackRequested: boolean;
+  courierBoxRequested: boolean;
+  boxPackRequested: boolean;
+  brandBatchRequested: boolean;
+  hazardClassId: string | null;
+  isBranded: boolean;
 };
+
+type ServiceField =
+  | "detailedCheckRequested"
+  | "keepOriginalPackaging"
+  | "consolidationRequested"
+  | "compactPackRequested"
+  | "standardCheckRequested"
+  | "reinforcedPackRequested"
+  | "courierBoxRequested"
+  | "boxPackRequested"
+  | "brandBatchRequested";
+
+// Услуги заказа в строке: названия — из «Логистика → Тарифы» (serviceHints), здесь — запасные.
+const ROW_SERVICES: { field: ServiceField; code: string; fallback: string }[] = [
+  { field: "detailedCheckRequested", code: "DETAILED_CHECK", fallback: "Детальная проверка и фотоотчёт" },
+  { field: "keepOriginalPackaging", code: "KEEP_ORIGINAL_PACK", fallback: "Оставить оригинальную упаковку" },
+  { field: "consolidationRequested", code: "CONSOLIDATION", fallback: "Консолидация" },
+  { field: "compactPackRequested", code: "COMPACT_PACK", fallback: "Компактная упаковка" },
+  { field: "standardCheckRequested", code: "STANDARD_CHECK", fallback: "Стандартная проверка" },
+  { field: "reinforcedPackRequested", code: "REINFORCED_PACK", fallback: "Усиленная упаковка" },
+  { field: "courierBoxRequested", code: "COURIER_BOX", fallback: "Оставить курьерскую коробку" },
+  { field: "boxPackRequested", code: "BOX_PACK", fallback: "Упаковка коробка" },
+  { field: "brandBatchRequested", code: "BRAND_BATCH", fallback: "Партия Бренд" },
+];
 
 const DELIVERY_OPTS: { value: DeliveryValue; label: string }[] = [
   { value: "", label: "—" },
@@ -37,8 +73,18 @@ const norm = (s: string) => s.trim().toLowerCase();
 /** Трек для сравнения: без пробелов по краям, без разницы в регистре. */
 const trackKey = (track: string | null) => (track ?? "").trim().toUpperCase();
 
-/** Начальные значения окна — «+ Товар в этот трек» из карточки заказа (`/orders/new?track=…`). */
-export type BulkInitial = { customerId?: string; recipientId?: string; deliveryType?: DeliveryValue; trackNumber?: string };
+/**
+ * Начальные значения окна: «+ Товар в этот трек» из карточки заказа (`/orders/new?from=…`) или
+ * «Скопировать» (`/orders/new?copy=…`) — строка заполнена из выбранного заказа, ещё не сохранена.
+ */
+export type BulkInitial = {
+  customerId?: string;
+  recipientId?: string;
+  deliveryType?: DeliveryValue;
+  trackNumber?: string;
+  row?: Partial<Row>;
+  copiedFrom?: string;
+};
 
 function emptyRow(): Row {
   return {
@@ -48,8 +94,20 @@ function emptyRow(): Row {
     unitPriceCny: null,
     trackNumber: null,
     customerComment: null,
+    internalComment: null,
+    productUrl: null,
+    imageUrl: null,
     detailedCheckRequested: false,
     keepOriginalPackaging: true,
+    consolidationRequested: false,
+    compactPackRequested: false,
+    standardCheckRequested: false,
+    reinforcedPackRequested: false,
+    courierBoxRequested: false,
+    boxPackRequested: false,
+    brandBatchRequested: false,
+    hazardClassId: null,
+    isBranded: false,
   };
 }
 
@@ -60,6 +118,7 @@ export default function OrderBulkImport({
   countries = [],
   deliveryTypesByCountry = {},
   serviceHints = {},
+  hazardClasses = [],
   initial,
 }: {
   customers: CustomerOpt[];
@@ -68,6 +127,7 @@ export default function OrderBulkImport({
   countries?: CountryOpt[];
   deliveryTypesByCountry?: Record<string, string[]>; // по тарифам из базы: «US» → ["AIR"]
   serviceHints?: ServiceHints; // названия услуг из «Логистика → Тарифы»
+  hazardClasses?: { id: string; name: string; isDefault: boolean }[];
   initial?: BulkInitial;
 }) {
   const router = useRouter();
@@ -76,7 +136,7 @@ export default function OrderBulkImport({
   const [recipientId, setRecipientId] = useState(initial?.recipientId ?? "");
   const [deliveryType, setDeliveryType] = useState<DeliveryValue>(initial?.deliveryType ?? "");
   const [recipientList, setRecipientList] = useState<RecipientOpt[]>(recipients);
-  const [rows, setRows] = useState<Row[]>([{ ...emptyRow(), trackNumber: initial?.trackNumber ?? null }]);
+  const [rows, setRows] = useState<Row[]>([{ ...emptyRow(), trackNumber: initial?.trackNumber ?? null, ...initial?.row }]);
   const [rate, setRate] = useState<number | null>(null);
   const [error, setError] = useState<{ message: string; detail?: string } | null>(null);
   const [pendingRecipient, setPendingRecipient] = useState<{ name: string; country: string } | null>(null);
@@ -160,6 +220,7 @@ export default function OrderBulkImport({
       const nextDelivery = (aiDelivery ?? sole ?? deliveryType) as DeliveryValue;
 
       const nextRows: Row[] = res.orders.map((o) => ({
+        ...emptyRow(),
         productNameText: o.productNameText,
         quantity: o.quantity,
         unitPriceUsd: o.unitPriceUsd,
@@ -282,16 +343,7 @@ export default function OrderBulkImport({
         customerId,
         recipientId: recipientId || null,
         deliveryType: deliveryType || null,
-        orders: rows.map((r) => ({
-          productNameText: r.productNameText,
-          quantity: r.quantity,
-          unitPriceUsd: r.unitPriceUsd,
-          unitPriceCny: r.unitPriceCny,
-          trackNumber: r.trackNumber,
-          customerComment: r.customerComment,
-          detailedCheckRequested: r.detailedCheckRequested,
-          keepOriginalPackaging: r.keepOriginalPackaging,
-        })),
+        orders: rows,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -305,6 +357,11 @@ export default function OrderBulkImport({
 
   return (
     <section className="bi">
+      {initial?.copiedFrom && (
+        <p className="bi-copied" role="status">
+          Копия заказа <b>{initial.copiedFrom}</b>: номер, дата и статус — новые; вес, приём и посылка не копируются. Проверьте и нажмите «Создать все».
+        </p>
+      )}
       <div className="bi-head">
         <span className="bi-icon"><Sparkles size={16} /></span>
         <div>
@@ -453,6 +510,10 @@ export default function OrderBulkImport({
                     <span className="bi-label">Комментарии клиента</span>
                     <textarea className="bi-input bi-textarea" rows={2} value={r.customerComment ?? ""} onChange={(e) => updateRow(i, { customerComment: e.target.value || null })} placeholder="№ заказа, пожелания клиента…" />
                   </label>
+                  <label className="bi-field bi-field--wide">
+                    <span className="bi-label">Внутренний комментарий</span>
+                    <textarea className="bi-input bi-textarea" rows={1} value={r.internalComment ?? ""} onChange={(e) => updateRow(i, { internalComment: e.target.value || null })} placeholder="Для сотрудников, клиент не видит; печатается на стикере 80×80" />
+                  </label>
                   <label className="bi-field">
                     <span className="bi-label">Количество <i>*</i></span>
                     <input className="bi-input" type="number" min={1} value={r.quantity} onChange={(e) => updateRow(i, { quantity: Number(e.target.value) || 1 })} />
@@ -474,13 +535,26 @@ export default function OrderBulkImport({
                 <div className="bi-services">
                   <span className="bi-services-title">Доп. услуги</span>
                   <div className="bi-checks">
-                    <label className="bi-check">
-                      <input type="checkbox" checked={r.detailedCheckRequested} onChange={(e) => updateRow(i, { detailedCheckRequested: e.target.checked })} />
-                      <span>{serviceName(serviceHints, "DETAILED_CHECK", "Детальная проверка и фотоотчёт")}</span>
+                    {ROW_SERVICES.map((svc) => (
+                      <label key={svc.field} className="bi-check">
+                        <input type="checkbox" checked={r[svc.field]} onChange={(e) => updateRow(i, { [svc.field]: e.target.checked })} />
+                        <span>{serviceName(serviceHints, svc.code, svc.fallback)}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="bi-extra">
+                    <label className="bi-field">
+                      <span className="bi-label">Вид опасности</span>
+                      <select className="bi-input" value={r.hazardClassId ?? ""} onChange={(e) => updateRow(i, { hazardClassId: e.target.value || null })}>
+                        <option value="">{hazardClasses.find((h) => h.isDefault)?.name ?? "—"}</option>
+                        {hazardClasses.filter((h) => !h.isDefault).map((h) => (
+                          <option key={h.id} value={h.id}>{h.name}</option>
+                        ))}
+                      </select>
                     </label>
                     <label className="bi-check">
-                      <input type="checkbox" checked={r.keepOriginalPackaging} onChange={(e) => updateRow(i, { keepOriginalPackaging: e.target.checked })} />
-                      <span>{serviceName(serviceHints, "KEEP_ORIGINAL_PACK", "Оставить оригинальную упаковку")}</span>
+                      <input type="checkbox" checked={r.isBranded} onChange={(e) => updateRow(i, { isBranded: e.target.checked })} />
+                      <span>Брендовый</span>
                     </label>
                   </div>
                 </div>
@@ -576,7 +650,10 @@ export default function OrderBulkImport({
 
         .bi-services { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
         .bi-services-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); }
-        .bi-checks { display: flex; flex-direction: column; gap: 10px; }
+        .bi-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 16px; }
+        .bi-extra { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 18px; }
+        .bi-extra .bi-field { min-width: 220px; }
+        .bi-copied { margin: 0 0 12px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-accent) 7%, transparent); font-size: 13px; }
         .bi-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text); cursor: pointer; }
         .bi-check input { width: 15px; height: 15px; accent-color: var(--color-accent); cursor: pointer; }
         .bi-empty { text-align: center; padding: 18px; color: var(--color-muted); border: 1px dashed var(--color-border); border-radius: var(--radius-sm); }

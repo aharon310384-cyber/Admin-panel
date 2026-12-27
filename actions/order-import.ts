@@ -41,8 +41,20 @@ const draftSchema = z.object({
   unitPriceCny: z.coerce.number().min(0).nullable().optional(),
   trackNumber: z.string().trim().nullable().optional(),
   customerComment: z.string().trim().nullable().optional(),
+  internalComment: z.string().trim().nullable().optional(),
+  productUrl: z.string().trim().nullable().optional(),
+  imageUrl: z.string().trim().nullable().optional(),
   detailedCheckRequested: z.boolean().optional(),
   keepOriginalPackaging: z.boolean().optional(),
+  consolidationRequested: z.boolean().optional(),
+  compactPackRequested: z.boolean().optional(),
+  standardCheckRequested: z.boolean().optional(),
+  reinforcedPackRequested: z.boolean().optional(),
+  courierBoxRequested: z.boolean().optional(),
+  boxPackRequested: z.boolean().optional(),
+  brandBatchRequested: z.boolean().optional(),
+  hazardClassId: z.string().nullable().optional(),
+  isBranded: z.boolean().optional(),
 });
 
 const bulkSchema = z.object({
@@ -93,6 +105,10 @@ export async function createOrdersBulk(
     select: { id: true },
   });
   const authorId = author?.id ?? null;
+  // Вид опасности — только из справочника (иначе — «по умолчанию»).
+  const hazardIds = new Set(
+    (await prisma.hazardClass.findMany({ where: { active: true }, select: { id: true } })).map((h) => h.id),
+  );
 
   let created = 0;
   for (const draft of data.orders) {
@@ -115,12 +131,24 @@ export async function createOrdersBulk(
           hsCode: match?.hsCode ?? null,
           trackNumber: draft.trackNumber || null,
           customerComment: draft.customerComment || null,
+          internalComment: draft.internalComment || null,
+          productUrl: draft.productUrl || null,
+          imageUrl: draft.imageUrl || null,
           quantity: draft.quantity,
           unitPriceCny: draft.unitPriceCny ?? null,
           unitPriceUsd: draft.unitPriceUsd ?? null,
           declaredValueUsd: draft.unitPriceUsd != null ? declaredValueUsd : null,
           detailedCheckRequested: draft.detailedCheckRequested ?? false,
           keepOriginalPackaging: draft.keepOriginalPackaging ?? true,
+          consolidationRequested: draft.consolidationRequested ?? false,
+          compactPackRequested: draft.compactPackRequested ?? false,
+          standardCheckRequested: draft.standardCheckRequested ?? false,
+          reinforcedPackRequested: draft.reinforcedPackRequested ?? false,
+          courierBoxRequested: draft.courierBoxRequested ?? false,
+          boxPackRequested: draft.boxPackRequested ?? false,
+          brandBatchRequested: draft.brandBatchRequested ?? false,
+          hazardClassId: draft.hazardClassId && hazardIds.has(draft.hazardClassId) ? draft.hazardClassId : null,
+          isBranded: draft.isBranded ?? false,
           status: "NEW",
           authorId,
         },

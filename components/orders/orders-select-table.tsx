@@ -59,31 +59,25 @@ export default function OrdersSelectTable({
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  // Активная группа = группа первого выбранного заказа: пока она задана,
-  // выбирать можно только заказы из той же группы (иначе посылка склеит
-  // разных клиентов/получателей).
-  const activeGroupKey = useMemo(() => {
-    if (selected.size === 0) return null;
-    const firstId = selected.values().next().value as string;
-    const order = orders.find((o) => o.id === firstId);
-    return order ? groupKeyOf(order) : null;
-  }, [selected, orders]);
-
-  const isSelectable = (o: OrderRow) => {
-    if (o.status !== "RECEIVED" || o.parcelId) return false;
-    if (!o.deliveryType) return false;
-    if (!activeGroupKey) return true;
-    return groupKeyOf(o) === activeGroupKey;
-  };
-
+  // Отметить можно любые заказы: по отмеченным работают «Печать» и «Скопировать» (docs/product/задание-стикеры.md).
+  // «Оформить на отправку» — только принятые заказы одной группы (иначе посылка склеит разных клиентов/получателей).
   const reasonWhyNot = (o: OrderRow) =>
     o.parcelId
-      ? "Уже в посылке"
+      ? "уже в посылке"
       : o.status !== "RECEIVED"
-        ? "Не «Принят на склад»"
+        ? "не «Принят на склад»"
         : !o.deliveryType
-          ? "Не указан вид доставки"
-          : "Другой клиент, получатель или вид доставки";
+          ? "не указан вид доставки"
+          : null;
+  const sendProblem = useMemo(() => {
+    const chosen = orders.filter((o) => selected.has(o.id));
+    for (const o of chosen) {
+      const reason = reasonWhyNot(o);
+      if (reason) return `${o.number ?? "заказ"}: ${reason}`;
+    }
+    if (new Set(chosen.map(groupKeyOf)).size > 1) return "разные клиенты, получатели или виды доставки";
+    return null;
+  }, [selected, orders]);
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -124,14 +118,12 @@ export default function OrdersSelectTable({
             <tbody>
               {orders.map((o) => {
                 const checked = selected.has(o.id);
-                const selectable = isSelectable(o);
-                const disabled = !checked && !selectable;
                 return (
                   <tr
                     key={o.id}
                     data-doc="order"
                     data-doc-id={o.id}
-                    className={`row-clickable ${disabled ? "row-dim" : ""}`}
+                    className="row-clickable"
                     title="Двойной клик — открыть"
                     onDoubleClick={(e) => {
                       const t = e.target as HTMLElement;
@@ -144,11 +136,10 @@ export default function OrdersSelectTable({
                         type="checkbox"
                         className="row-checkbox"
                         checked={checked}
-                        disabled={disabled}
+                        data-order-id={o.id}
                         onChange={() => toggle(o.id)}
                         onClick={(e) => e.stopPropagation()}
                         aria-label="Выбрать заказ"
-                        title={disabled ? reasonWhyNot(o) : undefined}
                       />
                     </td>
                     <td className="text-muted">{o.createdAtLabel}</td>
@@ -194,10 +185,17 @@ export default function OrdersSelectTable({
           <span className="sticky-info"><strong>Выбрано: {count}</strong></span>
           <div className="sticky-actions">
             <button type="button" className="btn-secondary" onClick={clear}>Снять выбор</button>
-            <Link href={proceedHref} className="btn-primary">
-              <Send size={15} />
-              Оформить на отправку
-            </Link>
+            {sendProblem ? (
+              <span className="sticky-why" title="На отправку — принятые заказы одного клиента, получателя и вида доставки">
+                <span className="btn-primary btn-primary--off" aria-disabled="true"><Send size={15} /> Оформить на отправку</span>
+                <span className="sticky-reason">Нельзя: {sendProblem}</span>
+              </span>
+            ) : (
+              <Link href={proceedHref} className="btn-primary">
+                <Send size={15} />
+                Оформить на отправку
+              </Link>
+            )}
           </div>
         </div>
       )}
@@ -211,11 +209,8 @@ export default function OrdersSelectTable({
         .table tbody tr:last-child td { border-bottom: none; }
         .row-clickable { cursor: pointer; }
         .table tbody tr.row-clickable:hover td { background: var(--color-muted-bg); }
-        .row-dim td { opacity: 0.55; }
-        .row-dim.row-clickable:hover td { background: transparent; }
         .cell-narrow { width: 1%; white-space: nowrap; }
         .row-checkbox { width: 16px; height: 16px; cursor: pointer; accent-color: var(--color-accent); }
-        .row-checkbox:disabled { cursor: not-allowed; opacity: 0.4; }
         .strong { font-weight: 600; }
         .mono { font-family: var(--font-mono); font-size: 12px; }
         .track-count { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-family: var(--font-sans); font-size: 11px; font-weight: 600; color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 10%, transparent); text-decoration: none; white-space: nowrap; }
@@ -240,6 +235,10 @@ export default function OrdersSelectTable({
         .btn-secondary:hover { background: var(--color-muted-bg); }
         .btn-primary { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; background: var(--color-accent); border: none; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; color: #fff; text-decoration: none; transition: opacity 0.15s; }
         .btn-primary:hover { opacity: 0.9; }
+        .btn-primary--off { opacity: 0.45; cursor: default; }
+        .btn-primary--off:hover { opacity: 0.45; }
+        .sticky-why { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .sticky-reason { font-size: 12.5px; color: var(--color-danger); }
       `}</style>
     </>
   );

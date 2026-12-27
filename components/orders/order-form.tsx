@@ -26,7 +26,14 @@ export type OrderInitial = {
   compactPackRequested: boolean;
   standardCheckRequested: boolean;
   reinforcedPackRequested: boolean;
+  courierBoxRequested: boolean;
+  boxPackRequested: boolean;
+  brandBatchRequested: boolean;
+  hazardClassId: string | null;
+  isBranded: boolean;
 };
+
+type HazardOpt = { id: string; name: string; isDefault: boolean };
 
 export default function OrderForm({
   customers,
@@ -34,6 +41,7 @@ export default function OrderForm({
   productNames = [],
   deliveryMethods = [],
   serviceHints = {},
+  hazardClasses = [],
   action = createOrder,
   initial,
   submitLabel = "Создать заказ",
@@ -43,6 +51,7 @@ export default function OrderForm({
   productNames?: ProductNameOpt[];
   deliveryMethods?: DeliveryMethodOpt[];
   serviceHints?: ServiceHints; // названия и цены услуг из «Логистика → Тарифы»
+  hazardClasses?: HazardOpt[]; // «Справочники» → «Виды опасности»
   action?: (formData: FormData) => Promise<void>;
   initial?: OrderInitial;
   submitLabel?: string;
@@ -222,8 +231,40 @@ export default function OrderForm({
             <input name="reinforcedPackRequested" type="checkbox" defaultChecked={initial?.reinforcedPackRequested ?? false} />
             <span>{serviceName(serviceHints, "REINFORCED_PACK", "Усиленная упаковка")} <em className="of-check-hint">сумма по факту</em></span>
           </label>
+          <label className="of-check">
+            <input name="courierBoxRequested" type="checkbox" defaultChecked={initial?.courierBoxRequested ?? false} />
+            <span>{serviceName(serviceHints, "COURIER_BOX", "Оставить курьерскую коробку")} {serviceHints.COURIER_BOX && <em className="of-check-hint">{serviceHints.COURIER_BOX.price}</em>}</span>
+          </label>
+          <label className="of-check">
+            <input name="boxPackRequested" type="checkbox" defaultChecked={initial?.boxPackRequested ?? false} />
+            <span>{serviceName(serviceHints, "BOX_PACK", "Упаковка коробка")} {serviceHints.BOX_PACK && <em className="of-check-hint">{serviceHints.BOX_PACK.price}</em>}</span>
+          </label>
+          <label className="of-check">
+            <input name="brandBatchRequested" type="checkbox" defaultChecked={initial?.brandBatchRequested ?? false} />
+            <span>{serviceName(serviceHints, "BRAND_BATCH", "Партия Бренд")} {serviceHints.BRAND_BATCH && <em className="of-check-hint">{serviceHints.BRAND_BATCH.price}</em>}</span>
+          </label>
         </div>
-        <p className="of-svc-note">Услуги действуют на всю посылку — при оформлении объединяются по всем заказам в ней.</p>
+        <p className="of-svc-note">Услуги действуют на всю посылку — при оформлении объединяются по всем заказам в ней. «Оставить курьерскую коробку», «Упаковка коробка» и «Партия Бренд» — для склада и стикера, в квитанцию пока не входят.</p>
+      </fieldset>
+
+      {/* Секция 5 — Для склада и стикера */}
+      <fieldset className="of-sec">
+        <legend className="of-sec-title">Для склада</legend>
+        <div className="of-grid">
+          <label className="of-field">
+            <span className="of-label">Вид опасности</span>
+            <select name="hazardClassId" className="of-input" defaultValue={initial?.hazardClassId ?? ""}>
+              <option value="">{hazardClasses.find((h) => h.isDefault)?.name ?? "—"}</option>
+              {hazardClasses.filter((h) => !h.isDefault).map((h) => (
+                <option key={h.id} value={h.id}>{h.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="of-check of-check--field">
+            <input name="isBranded" type="checkbox" defaultChecked={initial?.isBranded ?? false} />
+            <span>Брендовый</span>
+          </label>
+        </div>
       </fieldset>
 
       <div className="of-actions">
@@ -258,6 +299,7 @@ export default function OrderForm({
         .of-check input { width: 16px; height: 16px; accent-color: var(--color-accent); cursor: pointer; }
         .of-check-hint { font-style: normal; font-size: 11.5px; color: var(--color-muted); margin-left: 4px; }
         .of-svc-note { margin: 12px 0 0; font-size: 11.5px; color: var(--color-muted); }
+        .of-check--field { align-self: end; padding-bottom: 9px; }
 
         .of-actions { display: flex; justify-content: flex-end; }
         .of-submit { padding: 11px 24px; background: var(--color-accent); color: var(--color-accent-fg); border: none; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s; }

@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/utils";
 import OrdersSelectTable, { type OrderRow } from "@/components/orders/orders-select-table";
+import OrderPrintCopy from "@/components/orders/order-print-copy";
 import { parseSortParam, buildListHref, type SortDirection } from "@/lib/list-params";
 import Form from "@/components/form/form";
 import { clientFields, readListSearch, searchConditions, searchParamsOf, type ServerSearchField } from "@/lib/list-search";
@@ -130,10 +131,13 @@ export default async function OrdersPage({
       formKey="orders"
       title="Заказы"
       commands={
-        <Link href="/orders/new" className="cmd cmd--primary" data-command="create">
-          <Plus size={15} />
-          Создать
-        </Link>
+        <>
+          <Link href="/orders/new" className="cmd cmd--primary" data-command="create">
+            <Plus size={15} />
+            Создать
+          </Link>
+          <OrderPrintCopy />
+        </>
       }
       search={{ fields: clientFields(SEARCH_FIELDS) }}
       footer={
